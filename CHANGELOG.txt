@@ -21,6 +21,10 @@ Added
 Fixed
 ~~~~~
 
+- dot-hazmat: "transported", "truck", "tanker", "rail car", "bulk" and "black carbon" reach the 49
+  CFR words for them (transportation in commerce, cargo tank, tank car, bulk packaging, carbon
+  black), so the hazmat transport questions Ask AI refused in testing find the regulations
+  (evo.ai#370 (https://github.com/evomedia-net/evo.ai/issues/370))
 - osha: the OSHA packs ship the vocabulary their corpus is written in - HAZWOPER, retrained, LOTO,
   HazCom and more (#13 (https://github.com/evomedia-net/evo.packs/pull/13))
 - ecfr: CFR tables keep their rows and their column names (#8

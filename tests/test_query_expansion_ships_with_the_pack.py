@@ -33,6 +33,9 @@ MUST_EXPAND = [
     "How I transfer nitroglycerin?",
     "How do I move nitroglycerin between plants?",
     "How do I ship dynamite?",
+    # Replay 2026-12-04 (evo.ai#370): refused in 13 of 86 questions.
+    "How is black carbon (bulk) supposed to be transported?",
+    "how should nitroglycerin be transported by truck",
 ]
 MUST_NOT_EXPAND = [
     "What is the hazard class for UN3319?",
@@ -120,3 +123,11 @@ def test_a_pack_without_a_map_still_builds():
     for spec_file in SPEC_DIR.glob("*.json"):
         spec = json.loads(spec_file.read_text(encoding="utf-8"))
         assert isinstance(spec.get("query_expansion", {}), dict), spec_file.name
+
+
+def test_black_carbon_reaches_the_table_entry():
+    """The reader's "black carbon" is the trade's "carbon black", listed in
+    the Hazardous Materials Table as "Carbon, animal or vegetable origin"
+    (evo.ai#370)."""
+    added = _fires("How is black carbon (bulk) supposed to be transported?")
+    assert "carbon black" in added and "bulk packaging" in added

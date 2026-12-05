@@ -60,6 +60,59 @@
     ],
     "explosives": [
       "Class 1 explosive materials"
+    ],
+    "transport": [
+      "transportation in commerce",
+      "carriage by public highway",
+      "bulk packaging",
+      "motor vehicle"
+    ],
+    "transported": [
+      "transportation in commerce",
+      "carriage by public highway",
+      "bulk packaging",
+      "motor vehicle"
+    ],
+    "transporting": [
+      "transportation in commerce",
+      "carriage by public highway",
+      "bulk packaging",
+      "motor vehicle"
+    ],
+    "transports": [
+      "transportation in commerce",
+      "carriage by public highway",
+      "bulk packaging",
+      "motor vehicle"
+    ],
+    "truck": [
+      "motor vehicle",
+      "carriage by public highway",
+      "cargo tank"
+    ],
+    "trucks": [
+      "motor vehicle",
+      "carriage by public highway",
+      "cargo tank"
+    ],
+    "tanker": [
+      "cargo tank",
+      "carriage by public highway"
+    ],
+    "railcar": [
+      "tank car",
+      "carriage by rail"
+    ],
+    "rail car": [
+      "tank car",
+      "carriage by rail"
+    ],
+    "bulk": [
+      "bulk packaging"
+    ],
+    "black carbon": [
+      "carbon black",
+      "Carbon, animal or vegetable origin"
     ]
   }
 }
