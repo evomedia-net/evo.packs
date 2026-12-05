@@ -45,7 +45,9 @@ def build(dist: Path | None = None, out: Path | None = None,
         }
         if m["kind"] == "content":
             entry.update(doc_count=m["doc_count"], text_bytes=m["text_bytes"],
-                         corpus=m.get("corpus", ""), section=m.get("section"))
+                         corpus=m.get("corpus", ""), section=m.get("section"),
+                         description=m.get("description", ""),
+                         effective_as_of=m.get("effective_as_of", ""))
         else:
             entry.update(members=m["members"], required_members=m.get("required_members", []),
                          recommends=m.get("recommends", []), description=m.get("description", ""))

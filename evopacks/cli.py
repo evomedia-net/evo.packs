@@ -78,6 +78,12 @@ def cmd_index(a: argparse.Namespace) -> None:
 
 def cmd_build(a: argparse.Namespace) -> None:
     from .build.pack import build_all
+    if a.captured and not a.only:
+        # v0.0.0.1.1 stamped every pack 2026-09-16 this way, though EPA, NFPA
+        # and the OSHA guidance were downloaded on 08-31 and 09-11. A capture
+        # date is per corpus: record it in captures.json, or pass --only.
+        raise SystemExit("--captured applies to one pack: use it with --only, "
+                         "or record each corpus's download date in captures.json")
     _say(build_all(dist=Path(a.dist), only=a.only, version=a.version, captured=a.captured))
 
 

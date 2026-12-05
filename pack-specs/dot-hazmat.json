@@ -2,6 +2,7 @@
   "pack_id": "dot-hazmat",
   "kind": "content",
   "title": "49 CFR 171-180 - Hazardous Materials Regulations (DOT/PHMSA)",
+  "summary": "The DOT/PHMSA Hazardous Materials Regulations, 49 CFR Parts 171-180, section by section from eCFR: classification, the Hazardous Materials Table, packaging, marking and labeling, placarding, shipping papers, hazmat employee training, and transport by highway, rail, air and water.",
   "corpus": "CFR-49",
   "publisher": "U.S. Government Publishing Office / eCFR",
   "rights_tier": "public-domain",

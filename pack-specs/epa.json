@@ -2,6 +2,7 @@
   "pack_id": "epa",
   "kind": "meta",
   "title": "EPA - EHS guidance by topic",
+  "summary": "EPA guidance by topic, one pack per epa.gov topic section (for example RCRA, RMP, lead, oil spills, Superfund): guidance documents, fact sheets and reports.",
   "_short_title": "the prefix each MEMBER pack is named with. The meta pack keeps the long title, which describes the bundle; a member is one topic and repeating 'EHS guidance by topic' in all 41 names buries the topic itself.",
   "short_title": "EPA",
   "publisher": "U.S. Environmental Protection Agency",

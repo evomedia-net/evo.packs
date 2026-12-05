@@ -2,6 +2,7 @@
   "pack_id": "nfpa-public",
   "kind": "content",
   "title": "NFPA - free public-education and research documents",
+  "summary": "NFPA's free public-education and research documents: safety tip sheets, lesson plans, fact sheets and checklists (English and Spanish), and Fire Protection Research Foundation and NFPA research reports. Not NFPA's licensed codes and standards.",
   "corpus": "NFPA-Public",
   "publisher": "National Fire Protection Association",
   "rights_tier": "free-redistribution",
