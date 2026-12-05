@@ -8,6 +8,8 @@ and the release moves them under its version.
 
 ## Unreleased
 
+## v0.0.0.1.2
+
 ### Added
 
 - **catalog:** every pack carries a `description` a reader can use, and an `effective_as_of` date where the source states one (eCFR's "up to date as of" for the CFR packs; empty for guidance with no legal as-of date). Each document inside a pack keeps its own `date` (a letter's, a directive's, a CFR section's issue date) beside its `source_url`, the publisher's direct download link. `build --captured` now needs `--only`, because one capture date for every corpus is what stamped all 47 packs 2026-09-16 (Kelly, 2026-12-05)
