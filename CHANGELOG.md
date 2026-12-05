@@ -15,6 +15,8 @@ and the release moves them under its version.
 
 ### Fixed
 
+- **dot-hazmat:** each Hazardous Materials Table entry is its own document, named first, so a question about one material reaches its row: "black carbon" now finds Carbon, animal or vegetable origin (Division 4.2, UN1361) instead of six rows of repeated column labels ([#PRNUM](https://github.com/evomedia-net/evo.packs/pull/PRNUM))
+- **ecfr:** a table row that shares cells with the row above (a later packing group) keeps its columns; its values used to slide left, so the third packing group of carbon read "Identification Numbers: IB8, IP3, T1, TP33" ([#PRNUM](https://github.com/evomedia-net/evo.packs/pull/PRNUM))
 - **dot-hazmat:** "transported", "truck", "tanker", "rail car", "bulk" and "black carbon" reach the 49 CFR words for them (transportation in commerce, cargo tank, tank car, bulk packaging, carbon black), so the hazmat transport questions Ask AI refused in testing find the regulations ([evo.ai#370](https://github.com/evomedia-net/evo.ai/issues/370))
 - **osha:** the OSHA packs ship the vocabulary their corpus is written in - HAZWOPER, retrained, LOTO, HazCom and more ([#13](https://github.com/evomedia-net/evo.packs/pull/13))
 - **ecfr:** CFR tables keep their rows and their column names ([#8](https://github.com/evomedia-net/evo.packs/pull/8))

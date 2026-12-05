@@ -140,6 +140,60 @@ def _header_labels(thead: str) -> list[str]:
     return labels
 
 
+def _body_rows(scope: str, width: int) -> list[list[str]]:
+    """Every <TR> of a table body as a full-width list of cell values.
+
+    The Hazardous Materials Table files an entry with several packing groups
+    as one row per group, and the cells the groups share (name, class, UN
+    number) are written once, on the first row. Read cell by cell, each later
+    row's values slid left under the wrong columns: "Hazardous materials
+    descriptions and proper shipping names: III | ... | Identification
+    Numbers: IB8, IP3, T1, TP33" for the third packing group of carbon. So:
+      * a cell with rowspan="n" is carried down into the n-1 rows below;
+      * a cell with colspan="n" fills n columns (its value in the first);
+      * a row still short of the header's width is missing its LEFT cells,
+        the shared ones, and is padded on the left rather than the right.
+    """
+    carry: dict[int, list] = {}            # column -> [rows left, value]
+    rows = []
+    for rh in re.findall(r"<TR[^>]*>(.*?)</TR>", scope, re.S):
+        cells = []
+        for attrs, raw in re.findall(r"<T[DH]([^>]*)>(.*?)</T[DH]>", rh, re.S):
+            span = re.search(r'colspan="(\d+)"', attrs, re.I)
+            down = re.search(r'rowspan="(\d+)"', attrs, re.I)
+            cells.append((_flatten(raw), int(span.group(1)) if span else 1,
+                          int(down.group(1)) if down else 1))
+        row: list[str] = []
+        col = 0
+        it = iter(cells)
+        pending = next(it, None)
+        while pending is not None or any(c >= col for c in carry):
+            if col in carry:
+                left, value = carry[col]
+                row.append(value)
+                if left <= 1:
+                    del carry[col]
+                else:
+                    carry[col][0] = left - 1
+                col += 1
+                continue
+            if pending is None:
+                row.append("")
+                col += 1
+                continue
+            value, span, down = pending
+            for k in range(span):
+                row.append(value if k == 0 else "")
+                if down > 1 and k == 0:
+                    carry[col] = [down - 1, value]
+                col += 1
+            pending = next(it, None)
+        if width and len(row) < width:
+            row = [""] * (width - len(row)) + row
+        rows.append(row)
+    return rows
+
+
 def _render_table(tbl: str) -> str:
     """One line per row, every value carrying its column name.
 
@@ -152,8 +206,7 @@ def _render_table(tbl: str) -> str:
     body = re.search(r"<TBODY[^>]*>(.*?)</TBODY>", tbl, re.S)
     scope = body.group(1) if body else re.sub(r"<THEAD[^>]*>.*?</THEAD>", "", tbl, flags=re.S)
     out = []
-    for rh in re.findall(r"<TR[^>]*>(.*?)</TR>", scope, re.S):
-        cells = [_flatten(c) for c in re.findall(r"<T[DH][^>]*>(.*?)</T[DH]>", rh, re.S)]
+    for cells in _body_rows(scope, len(labels)):
         parts = []
         for i, v in enumerate(cells):
             if not v:
@@ -180,6 +233,86 @@ def to_text(xml: str) -> str:
     t = re.sub(r"[ \t]+", " ", t)
     t = re.sub(r" *\n *", "\n", t)
     return re.sub(r"\n{3,}", "\n\n", t).strip()
+
+
+#: The column that names a Hazardous Materials Table entry.
+HMT_NAME = "Hazardous materials descriptions and proper shipping names"
+#: Sections whose table is filed one entry per file (see split_hmt).
+HMT_SECTIONS = {(49, "172.101")}
+#: Folder, beside the section files, that holds one file per table entry.
+HMT_DIR = "172.101-table"
+_SEE = re.compile(r",?\s+see\s+", re.I)
+
+
+def _hmt_name(line: str) -> str:
+    m = re.search(re.escape(HMT_NAME) + r": ([^|]*)", line)
+    return m.group(1).strip() if m else ""
+
+
+def _is_hmt_row(line: str) -> bool:
+    return (HMT_NAME + ":") in line or ("Label Codes:" in line and " | " in line)
+
+
+def split_hmt(body: str) -> tuple[str, list[tuple[str, list[str]]], list[str]]:
+    """Section text -> (prose, one entry per material, "X, see Y" rows).
+
+    The Hazardous Materials Table is about 3,400 rows in ONE section. Split
+    by size, six rows shared each passage, and a material's row was one
+    sixth of a passage whose meaning was mostly the column labels every row
+    repeats: "black carbon" scored the definitions in 171.8 above the row
+    that says carbon is Division 4.2, UN1361. One file per entry makes the
+    material's name what its passage is about.
+
+    A row with no name of its own (a later packing group) belongs to the
+    entry above it. The prose keeps everything that is not a table row.
+    """
+    prose: list[str] = []
+    entries: list[tuple[str, list[str]]] = []
+    refs: list[str] = []
+    placed = False
+    for line in body.split("\n"):
+        if not _is_hmt_row(line):
+            prose.append(line)
+            continue
+        if not placed:
+            prose.append(f"[The Hazardous Materials Table entries are filed one per "
+                         f"material, in {HMT_DIR}/.]")
+            placed = True
+        name = _hmt_name(line)
+        if re.fullmatch(r"I{1,3}", name):     # a packing group in the name column
+            name = ""
+        if name and _SEE.search(name) and " | " not in line:
+            refs.append(line)
+        elif name and not (entries and entries[-1][0] == name):
+            entries.append((name, [line]))
+        elif entries:
+            entries[-1][1].append(line)
+        else:
+            refs.append(line)
+    text = re.sub(r"\n{3,}", "\n\n", "\n".join(prose)).strip()
+    return text, entries, refs
+
+
+def hmt_files(entries: list[tuple[str, list[str]]], refs: list[str], title: int,
+              ident: str) -> list[tuple[str, str, str]]:
+    """(relative path, subject, text) for each table entry, plus one file of
+    the "X, see Y" cross-references (too short to stand alone, and useful
+    together: "Glyceryl trinitrate, see Nitroglycerin")."""
+    out = []
+    seen: dict[str, int] = {}
+    for name, lines in entries:
+        base = slug(name, 90)
+        seen[base] = seen.get(base, 0) + 1
+        fn = base if seen[base] == 1 else f"{base}-{seen[base]}"
+        subj = f"Hazardous Materials Table - {name}"
+        text = (f"{name}: the Hazardous Materials Table entry, {title} CFR {ident}.\n\n"
+                + "\n".join(lines))
+        out.append((f"{HMT_DIR}/{fn}.txt", subj, text))
+    if refs:
+        out.append((f"{HMT_DIR}/cross-references.txt",
+                    "Hazardous Materials Table - names that point to another entry",
+                    "\n".join(refs)))
+    return out
 
 
 def issue_date(title: int) -> str:
@@ -229,14 +362,22 @@ def collect(title: int, root: Path | None = None) -> dict:
                       f"Source: {src}\nType: {spec['label']}\n")
             if spec["note"]:
                 header += f"Note: {spec['note']}\n"
-            p = sect / fn
-            p.write_text(header + "-" * 72 + "\n\n" + body + "\n", encoding="utf-8")
-            rows.append({"relative_path": f"Sections/{fn}", "citation": f"{title} CFR {ident}",
-                         "section": ident, "subject": subject, "part": part,
-                         "part_name": part_name, "issue_date": issue, "source_url": src,
-                         "publisher": "U.S. Government Publishing Office / eCFR",
-                         "bytes": p.stat().st_size,
-                         "sha256": hashlib.sha256(p.read_bytes()).hexdigest()})
+            def write(rel: str, subj: str, text: str, hdr: str = header) -> None:
+                p = sect / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(hdr + "-" * 72 + "\n\n" + text + "\n", encoding="utf-8")
+                rows.append({"relative_path": f"Sections/{rel}", "citation": f"{title} CFR {ident}",
+                             "section": ident, "subject": subj, "part": part,
+                             "part_name": part_name, "issue_date": issue, "source_url": src,
+                             "publisher": "U.S. Government Publishing Office / eCFR",
+                             "bytes": p.stat().st_size,
+                             "sha256": hashlib.sha256(p.read_bytes()).hexdigest()})
+
+            if (title, ident) in HMT_SECTIONS:
+                body, entries, refs = split_hmt(body)
+                for rel, subj, text in hmt_files(entries, refs, title, ident):
+                    write(rel, subj, text, header.replace(f"Subject: {subject}\n", f"Subject: {subj}\n"))
+            write(fn, subject, body)
             n += 1
         print(f"  {title} CFR {part}: {n} sections", flush=True)
 
