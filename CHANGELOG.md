@@ -8,6 +8,8 @@ and the release moves them under its version.
 
 ## Unreleased
 
+## v0.0.0.1.2
+
 ### Added
 
 - **sign:** packs.json is signed and a folder can be verified, so a server with no network can tell a release from a copy ([#10](https://github.com/evomedia-net/evo.packs/pull/10))
