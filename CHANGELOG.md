@@ -10,6 +10,7 @@ and the release moves them under its version.
 
 ### Added
 
+- **catalog:** every pack carries a `description` a reader can use, and an `effective_as_of` date where the source states one (eCFR's "up to date as of" for the CFR packs; empty for guidance with no legal as-of date). Each document inside a pack keeps its own `date` (a letter's, a directive's, a CFR section's issue date) beside its `source_url`, the publisher's direct download link. `build --captured` now needs `--only`, because one capture date for every corpus is what stamped all 47 packs 2026-09-16 (Kelly, 2026-12-05)
 - **sign:** packs.json is signed and a folder can be verified, so a server with no network can tell a release from a copy ([#10](https://github.com/evomedia-net/evo.packs/pull/10))
 - **dot-hazmat:** the pack ships the vocabulary 49 CFR is written in, so a plain question reaches the right sections ([#9](https://github.com/evomedia-net/evo.packs/pull/9))
 

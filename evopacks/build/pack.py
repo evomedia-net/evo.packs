@@ -83,6 +83,12 @@ def _files_for(root: Path, corpus: str, section: str | None) -> list[dict]:
                     "identifier": (m.get("publication_id") or m.get("citation")
                                    or m.get("directive_number") or m.get("standards_cited")
                                    or m.get("section") or m.get("category") or ""),
+                    # The document's own date (a letter's, a directive's, a
+                    # CFR section's eCFR issue date) where the collector
+                    # recorded one, so an answer can say "letter of
+                    # 1994-03-02" instead of only the date we downloaded it.
+                    "date": m.get("date") or m.get("issue_date") or "",
+                    "issue_date": m.get("issue_date", ""),
                     "language": m.get("language", "English"),
                     "chars": int(r["chars"]), "text_file": root / text_rel})
     return out
@@ -110,6 +116,44 @@ MEMBER_TITLES = {
     "osha-directives": "OSHA - Enforcement Directives (CPL)",
     "osha-publications": "OSHA - Publications and Guidance",
 }
+
+
+#: What each OSHA member holds, in a sentence a reader can use. The meta
+#: spec's description explains the family; this is the one pack.
+MEMBER_DESCRIPTIONS = {
+    "cfr-29": "The OSHA standards themselves: 29 CFR, including Part 1910 (general "
+              "industry) and Part 1926 (construction), section by section from eCFR.",
+    "osha-interpretations": "OSHA's letters of interpretation: what OSHA says a "
+                            "standard means for a specific question. Each letter "
+                            "keeps its own date; older letters can be superseded.",
+    "osha-directives": "OSHA enforcement directives (CPLs and related): how "
+                       "inspectors enforce the standards.",
+    "osha-publications": "OSHA publications and guidance: fact sheets, QuickCards, "
+                         "booklets and guides on how to comply.",
+}
+
+
+def describe(pack_id: str, spec: dict, title: str, publisher: str, n: int,
+             section: str | None) -> str:
+    """The pack's description for the catalog and the app. A standalone
+    content pack uses its spec's `summary`; an OSHA member its sentence
+    above; an EPA section is described from its topic. Never empty."""
+    if pack_id in MEMBER_DESCRIPTIONS:
+        return MEMBER_DESCRIPTIONS[pack_id]
+    if spec.get("summary") and section is None and spec.get("pack_id") == pack_id:
+        return spec["summary"]
+    if section is not None:
+        return (f"{publisher} documents on {human_name(section)}: {n:,} guidance "
+                f"documents, fact sheets and reports collected from the publisher's site.")
+    return f"{title}: {n:,} documents from {publisher}."
+
+
+def effective_as_of(files: list[dict]) -> str:
+    """The date the rules in this pack are current as of, where the source
+    states one: eCFR's "up to date as of" (each CFR section's issue_date,
+    one value per title). Empty for guidance with no legal as-of date."""
+    issues = {f.get("issue_date") for f in files if f.get("issue_date")}
+    return max(issues) if issues else ""
 
 
 #: Sections whose slug cannot be derived into a good name: EPA runs some
@@ -175,7 +219,13 @@ def build_content(pack_id: str, spec: dict, root: Path, dist: Path, version: str
         "pack_id": pack_id, "kind": "content", "version": version,
         "title": title or spec.get("title", pack_id), "publisher": spec["publisher"],
         "rights_tier": spec["rights_tier"], "rights_note": spec.get("rights_note", ""),
-        "corpus": corpus, "section": section, "captured_at": captured,
+        "corpus": corpus, "section": section,
+        # captured_at: the day the corpus was DOWNLOADED (captures.json on the
+        # build machine). effective_as_of: the day the rules are current as of,
+        # where the source says (eCFR); empty otherwise. Two different dates.
+        "captured_at": captured, "effective_as_of": effective_as_of(files),
+        "description": describe(pack_id, spec, title or spec.get("title", pack_id),
+                                spec["publisher"], len(files), section),
         "refresh": spec.get("refresh", {}),
         # Lay -> domain vocabulary for THIS corpus, applied by evo-ai to this
         # pack's retrieval leg only (evo.ai#209). It ships inside the artifact
@@ -185,7 +235,8 @@ def build_content(pack_id: str, spec: dict, root: Path, dist: Path, version: str
         # that without reading the regulations.
         "query_expansion": spec.get("query_expansion", {}),
         "doc_count": len(files), "text_bytes": sum(f["chars"] for f in files),
-        "files": [{k: v for k, v in f.items() if k != "text_file"} for f in files],
+        "files": [{k: v for k, v in f.items() if k not in ("text_file", "issue_date")}
+                  for f in files],
     }
     dest = dist / f"{pack_id}-{version}.tar.zst"
     sha = _write_tar(dest, manifest, files)
@@ -202,7 +253,7 @@ def build_meta(pack_id: str, spec: dict, members: list[str], dist: Path, version
                 "captured_at": captured, "members": members,
                 "required_members": spec.get("required_members", []),
                 "recommends": spec.get("recommends", []), "refresh": spec.get("refresh", {}),
-                "description": spec.get("description", "")}
+                "description": spec.get("summary") or spec.get("description", "")}
     dest = dist / f"{pack_id}-{version}.tar.zst"
     sha = _write_tar(dest, manifest, [])
     return {"pack_id": pack_id, "artifact": dest.name, "sha256": sha, "members": members,
