@@ -8,18 +8,27 @@ and the release moves them under its version.
 
 ## Unreleased
 
-## v0.0.0.1.2
+## v0.0.0.1.3 - 2026-12-05
 
 ### Added
 
 - **catalog:** every pack carries a `description` a reader can use, and an `effective_as_of` date where the source states one (eCFR's "up to date as of" for the CFR packs; empty for guidance with no legal as-of date). Each document inside a pack keeps its own `date` (a letter's, a directive's, a CFR section's issue date) beside its `source_url`, the publisher's direct download link. `build --captured` now needs `--only`, because one capture date for every corpus is what stamped all 47 packs 2026-09-16 (Kelly, 2026-12-05)
-- **sign:** packs.json is signed and a folder can be verified, so a server with no network can tell a release from a copy ([#10](https://github.com/evomedia-net/evo.packs/pull/10))
-- **dot-hazmat:** the pack ships the vocabulary 49 CFR is written in, so a plain question reaches the right sections ([#9](https://github.com/evomedia-net/evo.packs/pull/9))
 
 ### Fixed
 
 - **dot-hazmat:** each Hazardous Materials Table entry is its own document, named first, so a question about one material reaches its row: "black carbon" now finds Carbon, animal or vegetable origin (Division 4.2, UN1361) instead of six rows of repeated column labels ([#20](https://github.com/evomedia-net/evo.packs/pull/20))
 - **ecfr:** a table row that shares cells with the row above (a later packing group) keeps its columns; its values used to slide left, so the third packing group of carbon read "Identification Numbers: IB8, IP3, T1, TP33" ([#20](https://github.com/evomedia-net/evo.packs/pull/20))
+- **packs:** every pack is rebuilt with its true download date: EPA, NFPA, OSHA letters and publications 2026-08-31, OSHA directives 2026-09-11, 29 CFR 2026-09-18, 49 CFR 2026-12-05 (re-collected at eCFR issue 2026-12-03). v0.0.0.1.1 and v0.0.0.1.2 said 2026-09-16 for all of them
+
+## v0.0.0.1.2 - 2026-12-05
+
+### Added
+
+- **sign:** packs.json is signed and a folder can be verified, so a server with no network can tell a release from a copy ([#10](https://github.com/evomedia-net/evo.packs/pull/10))
+- **dot-hazmat:** the pack ships the vocabulary 49 CFR is written in, so a plain question reaches the right sections ([#9](https://github.com/evomedia-net/evo.packs/pull/9))
+
+### Fixed
+
 - **dot-hazmat:** "transported", "truck", "tanker", "rail car", "bulk" and "black carbon" reach the 49 CFR words for them (transportation in commerce, cargo tank, tank car, bulk packaging, carbon black), so the hazmat transport questions Ask AI refused in testing find the regulations ([evo.ai#370](https://github.com/evomedia-net/evo.ai/issues/370))
 - **osha:** the OSHA packs ship the vocabulary their corpus is written in - HAZWOPER, retrained, LOTO, HazCom and more ([#13](https://github.com/evomedia-net/evo.packs/pull/13))
 - **ecfr:** CFR tables keep their rows and their column names ([#8](https://github.com/evomedia-net/evo.packs/pull/8))
