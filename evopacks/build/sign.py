@@ -6,18 +6,26 @@ beside it - but nothing proved the catalog itself came from this pipeline,
 because the catalog and the artifacts travel on the same stick. Over the
 network, HTTPS and GitHub vouched for that; offline, nothing did.
 
-An Ed25519 signature over packs.json closes the gap. evo-ai pins the public
+A signature over packs.json closes the gap. evo-ai pins the public
 key (EVOPACKS_PUBLIC_KEY), so trust runs signature -> catalog -> each
 artifact's sha256 -> the manifest inside.
 
 The format is kept small enough that the verifier needs nothing beyond
 `cryptography`, which evo-ai already depends on:
 
-* ``packs.json.sig`` - base64 of the 64-byte raw Ed25519 signature over the
-  EXACT bytes of packs.json, on one line. Re-generating packs.json after
-  signing makes the signature fail, which is the point.
-* the public key - base64 of its 32 raw bytes. That string is what a
-  deployment sets EVOPACKS_PUBLIC_KEY to.
+* two key types, each with its own signature file, so one release can carry
+  both while deployments move from the first to the second:
+
+  - ML-DSA-65 (FIPS 204, post-quantum) -> ``packs.json.mldsa65.sig``
+  - Ed25519 -> ``packs.json.sig``
+
+* a signature file - base64 of the raw signature over the EXACT bytes of
+  packs.json, on one line. Re-generating packs.json after signing makes the
+  signature fail, which is the point.
+* the public key - base64 of its raw bytes, with ``mldsa65:`` in front for
+  ML-DSA-65. That string is what a deployment sets EVOPACKS_PUBLIC_KEY to,
+  and it alone decides which signature file is checked: a deployment that
+  pins an ML-DSA-65 key never falls back to the Ed25519 signature.
 * the private key - a PKCS#8 PEM file that lives OUTSIDE any repository and
   is backed up out of band. Losing it means minting a new key and re-pinning
   every deployment; leaking it means anyone can sign a catalog.
@@ -32,6 +40,7 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
@@ -39,6 +48,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 
 CATALOG = "packs.json"
 SIGNATURE = CATALOG + ".sig"
+MLDSA65_SIGNATURE = CATALOG + ".mldsa65.sig"
+MLDSA65_PREFIX = "mldsa65:"
+
+#: What `keygen --type` accepts. The first is the default.
+KEY_TYPES = ("mldsa65", "ed25519")
+
+PrivateKey = Ed25519PrivateKey | mldsa.MLDSA65PrivateKey
 
 
 class SignatureError(Exception):
@@ -52,13 +68,18 @@ def _inside_a_repo(path: Path) -> Path | None:
     return None
 
 
-def public_key_b64(private: Ed25519PrivateKey) -> str:
-    raw = private.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw)
-    return base64.b64encode(raw).decode("ascii")
+def public_key_text(private: PrivateKey) -> str:
+    """The public half as a deployment pins it."""
+    raw = base64.b64encode(private.public_key().public_bytes_raw()).decode("ascii")
+    return MLDSA65_PREFIX + raw if isinstance(private, mldsa.MLDSA65PrivateKey) else raw
 
 
-def keygen(out: Path) -> dict:
+def signature_name(public_key: str) -> str:
+    """The signature file that goes with a pinned public key."""
+    return MLDSA65_SIGNATURE if public_key.strip().startswith(MLDSA65_PREFIX) else SIGNATURE
+
+
+def keygen(out: Path, key_type: str = KEY_TYPES[0]) -> dict:
     """Mint a signing key at `out` and return the public half.
 
     Refuses to overwrite a key (that would orphan every deployment pinned to
@@ -73,49 +94,61 @@ def keygen(out: Path) -> dict:
     if repo is not None:
         raise SignatureError(f"{out} is inside the git working tree {repo}; keep the "
                              f"signing key outside every repository")
-    private = Ed25519PrivateKey.generate()
+    private: PrivateKey = (Ed25519PrivateKey.generate() if key_type == "ed25519"
+                           else mldsa.MLDSA65PrivateKey.generate())
     pem = private.private_bytes(
         encoding=serialization.Encoding.PEM, format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(pem)
-    return {"private_key": str(out), "public_key": public_key_b64(private)}
+    return {"private_key": str(out), "public_key": public_key_text(private)}
 
 
-def load_private(path: Path) -> Ed25519PrivateKey:
+def load_private(path: Path) -> PrivateKey:
     key = serialization.load_pem_private_key(path.read_bytes(), password=None)
-    if not isinstance(key, Ed25519PrivateKey):
-        raise SignatureError(f"{path} is not an Ed25519 private key")
+    if not isinstance(key, (Ed25519PrivateKey, mldsa.MLDSA65PrivateKey)):
+        raise SignatureError(f"{path} is not an ML-DSA-65 or Ed25519 private key")
     return key
 
 
-def sign_bytes(private: Ed25519PrivateKey, catalog: bytes) -> str:
+def sign_bytes(private: PrivateKey, catalog: bytes) -> str:
     return base64.b64encode(private.sign(catalog)).decode("ascii")
 
 
 def sign(catalog: Path, key: Path) -> dict:
-    """Write <catalog>.sig beside the catalog."""
+    """Write the signature file for `key`'s type beside the catalog."""
     private = load_private(key)
-    sig_path = catalog.with_name(catalog.name + ".sig")
+    public_key = public_key_text(private)
+    sig_path = catalog.with_name(signature_name(public_key))
     sig_path.write_text(sign_bytes(private, catalog.read_bytes()) + "\n", encoding="ascii")
     return {"catalog": str(catalog), "signature": str(sig_path),
-            "public_key": public_key_b64(private)}
+            "public_key": public_key}
+
+
+def _load_public(public_key: str) -> Ed25519PublicKey | mldsa.MLDSA65PublicKey:
+    text = public_key.strip()
+    try:
+        if text.startswith(MLDSA65_PREFIX):
+            return mldsa.MLDSA65PublicKey.from_public_bytes(
+                base64.b64decode(text[len(MLDSA65_PREFIX):], validate=True))
+        return Ed25519PublicKey.from_public_bytes(base64.b64decode(text, validate=True))
+    except (ValueError, binascii.Error) as e:
+        raise SignatureError("the public key is neither mldsa65:<base64> nor a base64 "
+                             "Ed25519 public key") from e
 
 
 def verify_bytes(catalog: bytes, signature: str | None, public_key: str) -> None:
     """Raise SignatureError unless `signature` is `public_key`'s over `catalog`.
     The same check evo-ai makes before it reads a catalog."""
-    try:
-        pub = Ed25519PublicKey.from_public_bytes(
-            base64.b64decode(public_key.strip(), validate=True))
-    except (ValueError, binascii.Error) as e:
-        raise SignatureError("the public key is not a base64 Ed25519 public key") from e
+    pub = _load_public(public_key)
+    name = signature_name(public_key)
     if signature is None:
-        raise SignatureError(f"{CATALOG} is not signed: there is no {SIGNATURE} beside it")
+        raise SignatureError(f"{CATALOG} is not signed for this key: there is no {name} "
+                             f"beside it")
     try:
         sig = base64.b64decode(signature.strip(), validate=True)
     except (ValueError, binascii.Error) as e:
-        raise SignatureError(f"{SIGNATURE} is not base64") from e
+        raise SignatureError(f"{name} is not base64") from e
     try:
         pub.verify(sig, catalog)
     except InvalidSignature as e:
@@ -140,7 +173,7 @@ def verify_folder(folder: Path, public_key: str) -> dict:
     there is reported as absent, not as a failure, because evo-ai refuses to
     install it with the same message.
     """
-    sig_path = folder / SIGNATURE
+    sig_path = folder / signature_name(public_key)
     verify_bytes((folder / CATALOG).read_bytes(),
                  sig_path.read_text(encoding="ascii") if sig_path.exists() else None,
                  public_key)

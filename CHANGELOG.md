@@ -8,6 +8,10 @@ and the release moves them under its version.
 
 ## Unreleased
 
+### Added
+
+- **signing:** the catalog can be signed with a post-quantum key, ML-DSA-65 (FIPS 204), in `packs.json.mldsa65.sig` beside the Ed25519 `packs.json.sig`. `evopacks keygen` mints ML-DSA-65 unless `--type ed25519` is given, `evopacks sign` takes `--key` more than once so a release can carry both signatures, and `evopacks verify` checks the one that goes with the key it is given. Existing keys, signatures and releases keep working. Needs `cryptography` 47 or later
+
 ## v0.0.0.1.3 - 2026-12-05
 
 ### Added
