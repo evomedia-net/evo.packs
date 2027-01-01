@@ -50,7 +50,7 @@ evopacks ocr                             # needs tesseract on PATH or $TESSERACT
 evopacks index
 evopacks build
 evopacks catalog --release-base https://github.com/evomedia-net/evo.packs/releases/download/v0.0.0.1.0
-evopacks sign --key <path>/evopacks-signing.pem   # packs.json.sig - see Signing below
+evopacks sign --key <path>/evopacks-signing.pem   # the signature - see Signing below
 evopacks check --due
 evopacks status
 ```
@@ -123,7 +123,7 @@ manifest. Two tiers exist:
 
 A deployment with no route to the internet cannot fetch the catalog or an
 artifact. Its operator copies the files of a release instead — `packs.json`,
-`packs.json.sig` and the `.tar.zst` artifacts — into the evo.ai pack folder,
+its signature files and the `.tar.zst` artifacts — into the evo.ai pack folder,
 by whatever the site uses to carry files in: a scanned USB stick, write-once
 media, a data diode
 ([evo.ai#242](https://github.com/evomedia-net/evo.ai/issues/242)). The folder
@@ -131,7 +131,7 @@ may hold a subset; a pack is installable when its artifact is there.
 
 The sha256 in `packs.json` proves each artifact matches the catalog beside it.
 It cannot prove the catalog came from this pipeline, because the catalog and
-the artifacts travel together. **The signature does:** an Ed25519 signature over
+the artifacts travel together. **The signature does:** a signature over
 the exact bytes of `packs.json`, checked by evo.ai against the public key it
 pins in `EVOPACKS_PUBLIC_KEY`. Trust runs signature → catalog → each artifact's
 sha256 → the manifest inside.
@@ -148,10 +148,10 @@ after it was published; its `packs.json` is byte-for-byte the one it shipped
 with). A signature by any other key is refused.
 
 ```bash
-evopacks keygen --out <path outside every repo>/evopacks-signing.pem   # once, ever
+evopacks keygen --out <path outside every repo>/evopacks-signing.pem   # once per key type
 evopacks catalog --release-base https://github.com/evomedia-net/evo.packs/releases/download/<tag>
-evopacks sign --key <path>/evopacks-signing.pem                        # writes packs.json.sig
-gh release upload <tag> packs.json packs.json.sig dist/*.tar.zst
+evopacks sign --key <path>/evopacks-signing.pem                        # writes the signature file
+gh release upload <tag> packs.json packs.json.*sig dist/*.tar.zst
 ```
 
 Before carrying a folder in, check it where it was copied:
@@ -164,9 +164,23 @@ It checks the signature, then every artifact present against its sha256, and
 exits non-zero on a bad signature or a mismatched artifact. A pack whose
 artifact is absent is reported, not failed.
 
-- **Format.** `packs.json.sig` is the base64 of the 64-byte raw signature, on
-  one line. The public key is the base64 of its 32 raw bytes — the string a
-  deployment sets `EVOPACKS_PUBLIC_KEY` to. Re-running `catalog` after `sign`
+- **Two key types.** Each has its own signature file, and the key a deployment
+  pins decides which one is checked:
+
+  | Key type | Signature file | What a deployment pins |
+  |---|---|---|
+  | ML-DSA-65 (FIPS 204, post-quantum), what `keygen` mints | `packs.json.mldsa65.sig` | `mldsa65:` and the base64 of the 1,952-byte public key |
+  | Ed25519, with `keygen --type ed25519` | `packs.json.sig` | the base64 of the 32-byte public key |
+
+  A deployment that pins an ML-DSA-65 key never accepts the Ed25519 signature
+  in its place.
+- **Changing keys.** Sign a release with both keys in one command, `evopacks
+  sign --key <old> --key <new>`, and every deployment can verify it, whichever
+  key it pins. Re-pin the deployments one at a time, then stop signing with the
+  old key. An evo.ai from before ML-DSA-65 support reads only
+  `packs.json.sig`, so update it before pinning the new key.
+- **Format.** A signature file is the base64 of the raw signature over the exact
+  bytes of `packs.json`, on one line. Re-running `catalog` after `sign`
   invalidates the signature; sign last. A known-answer test in this repo and
   in evo.ai pins the format, so neither side can drift from the other.
 - **The private key** is a PKCS#8 PEM file that lives outside every repository

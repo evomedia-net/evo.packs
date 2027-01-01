@@ -19,14 +19,20 @@ import sys
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, mldsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from evopacks.build import sign
 
 
-@pytest.fixture
-def key(tmp_path):
-    return sign.keygen(tmp_path / "keys" / "evopacks-signing.pem")
+@pytest.fixture(params=sign.KEY_TYPES)
+def key(request, tmp_path):
+    return sign.keygen(tmp_path / "keys" / "evopacks-signing.pem", request.param)
+
+
+def _type(key: dict) -> str:
+    return "mldsa65" if key["public_key"].startswith("mldsa65:") else "ed25519"
 
 
 @pytest.fixture
@@ -62,21 +68,22 @@ def test_a_catalog_changed_after_signing_fails(folder, key):
         sign.verify_folder(folder, key["public_key"])
 
 
-def test_a_different_key_fails(folder, tmp_path):
-    other = sign.keygen(tmp_path / "other" / "k.pem")
+def test_a_different_key_fails(folder, key, tmp_path):
+    other = sign.keygen(tmp_path / "other" / "k.pem", _type(key))
     with pytest.raises(sign.SignatureError, match="signed by a different key"):
         sign.verify_folder(folder, other["public_key"])
 
 
 def test_no_signature_fails(folder, key):
-    (folder / "packs.json.sig").unlink()
+    (folder / sign.signature_name(key["public_key"])).unlink()
     with pytest.raises(sign.SignatureError, match="not signed"):
         sign.verify_folder(folder, key["public_key"])
 
 
-def test_a_garbled_public_key_says_so(folder):
-    with pytest.raises(sign.SignatureError, match="not a base64 Ed25519 public key"):
-        sign.verify_folder(folder, "not-a-key")
+@pytest.mark.parametrize("garbled", ["not-a-key", "mldsa65:not-a-key", "mldsa65:AAAA"])
+def test_a_garbled_public_key_says_so(folder, garbled):
+    with pytest.raises(sign.SignatureError, match="the public key is neither"):
+        sign.verify_folder(folder, garbled)
 
 
 def test_a_swapped_artifact_is_reported(folder, key):
@@ -90,6 +97,42 @@ def test_a_subset_folder_reports_what_is_absent(folder, key):
     (folder / "cfr-29.tar.zst").unlink()
     out = sign.verify_folder(folder, key["public_key"])
     assert out["absent"] == ["cfr-29"] and out["verified"] == ["dot-hazmat"]
+
+
+# ── two key types, side by side ──────────────────────────────────────────
+
+def test_a_new_key_is_post_quantum_unless_asked_otherwise(tmp_path):
+    assert _type(sign.keygen(tmp_path / "k.pem")) == "mldsa65"
+
+
+def test_a_release_signed_with_both_keys_verifies_with_either(folder, tmp_path):
+    keys = [sign.keygen(tmp_path / t / "k.pem", t) for t in sign.KEY_TYPES]
+    r = _cli("sign", "--catalog", str(folder / "packs.json"),
+             "--key", keys[0]["private_key"], "--key", keys[1]["private_key"])
+    assert r.returncode == 0, r.stderr
+    for k in keys:
+        assert sign.verify_folder(folder, k["public_key"])["signature"] == "valid"
+
+
+def test_a_post_quantum_key_never_falls_back_to_the_ed25519_signature(folder, tmp_path):
+    """With only the older signature there, the folder is unsigned as far as
+    a deployment that pins the new key is concerned."""
+    for f in folder.glob("packs.json.*"):
+        f.unlink()
+    old = sign.keygen(tmp_path / "old" / "k.pem", "ed25519")
+    sign.sign(folder / "packs.json", Path(old["private_key"]))
+    new = sign.keygen(tmp_path / "new" / "k.pem", "mldsa65")
+    with pytest.raises(sign.SignatureError, match="no packs.json.mldsa65.sig beside it"):
+        sign.verify_folder(folder, new["public_key"])
+
+
+def test_signing_with_another_kind_of_key_says_so(folder, tmp_path):
+    pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption())
+    (tmp_path / "ec.pem").write_bytes(pem)
+    r = _cli("sign", "--catalog", str(folder / "packs.json"), "--key", str(tmp_path / "ec.pem"))
+    assert r.returncode != 0 and "not an ML-DSA-65 or Ed25519 private key" in r.stderr
 
 
 # ── the key is hard to lose and hard to leak ─────────────────────────────
@@ -127,8 +170,8 @@ def test_cli_verify_fails_a_swapped_artifact(folder, key):
     assert r.returncode != 0 and "do not match packs.json" in r.stderr
 
 
-def test_cli_verify_fails_a_bad_signature(folder, tmp_path):
-    other = sign.keygen(tmp_path / "o" / "k.pem")
+def test_cli_verify_fails_a_bad_signature(folder, key, tmp_path):
+    other = sign.keygen(tmp_path / "o" / "k.pem", _type(key))
     r = _cli("verify", str(folder), "--public-key", other["public_key"])
     assert r.returncode != 0 and "does not match its signature" in r.stderr
 
@@ -144,6 +187,32 @@ _SIGNATURE = ("Z78fVD2Z/ocWGFLj/ivI39EQEH5Pd94xXEXKiGQ0ojZ7Eoy/BAOnMCf372Ppkm822
 
 def test_known_answer_signature():
     private = Ed25519PrivateKey.from_private_bytes(_SEED)
-    assert sign.public_key_b64(private) == _PUBLIC
+    assert sign.public_key_text(private) == _PUBLIC
     assert sign.sign_bytes(private, _CATALOG) == _SIGNATURE
     sign.verify_bytes(_CATALOG, _SIGNATURE, _PUBLIC)
+
+#: The ML-DSA-65 vector, from the same seed over the same catalog. Kept in
+#: files because the key and the signature are kilobytes long, with their
+#: digests here: the other repo's test names the same two digests.
+_VECTORS = Path(__file__).parent / "vectors"
+_MLDSA65_SHA256 = {
+    "mldsa65.pub": "8458878c763e1d865eb9cfba423781b3d079d7153f090ab8cc3474ce216ad1f9",
+    "mldsa65.sig": "a406f86030abd4c4882c7cbad51abd81eade0c260b3804b637b90d07c33c9cb4",
+}
+
+
+def _vector(name: str) -> bytes:
+    data = (_VECTORS / name).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest() == _MLDSA65_SHA256[name]
+    return data.strip()
+
+
+def test_known_answer_mldsa65_signature():
+    """ML-DSA signatures are randomized, so the vector pins what verifies."""
+    public, signature = (_vector(n).decode("ascii") for n in _MLDSA65_SHA256)
+    private = mldsa.MLDSA65PrivateKey.from_seed_bytes(_SEED)
+    assert sign.public_key_text(private) == public
+    sign.verify_bytes(_CATALOG, signature, public)
+    sign.verify_bytes(_CATALOG, sign.sign_bytes(private, _CATALOG), public)
+    with pytest.raises(sign.SignatureError):
+        sign.verify_bytes(_CATALOG + b" ", signature, public)
