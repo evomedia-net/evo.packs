@@ -137,13 +137,26 @@ pins in `EVOPACKS_PUBLIC_KEY`. Trust runs signature → catalog → each artifac
 sha256 → the manifest inside.
 
 **The release signing key's public half** — what a deployment pins, and what
-`verify` checks against:
+`verify` checks against. It is an ML-DSA-65 key (FIPS 204, post-quantum), and
+evo.ai has it built in:
+
+```
+EVOPACKS_PUBLIC_KEY=mldsa65:OR444vxNExw4IGPiqn8njlsCTc8oVrg3Z7lGDYCq31hQpspnxuUDbYKY1tV22/JVvBqVHmFSOnDviquV87OeSpp0ZAGHYdr7OaAo8dGZtqzVDV36RfEsna/sVg8y6Ud9dDSnLLdJrL4wauoqUo9obWtNXW/91m/4wfqKuK07MQ8Eteddk/bInU+kw5dOiuKXee93PUpz/BOeUG2eZQpzkEabpfiTkvpNyvUjB552QFfKEucGEWB5ah9Jg7glXcPO3py6xGLL7wgFb7g+2ZyYgcwcyPKKqODvcx8DXYp5gONgCYmTFxIW2FS+Uqsp7vLgIBq9Y6zX7PHOd3PkZZArdPIekudgGBRMbOWRJ1vZLdfy5INr8IM/fXge5wJsjvhcOWjjRLxCz+UA1V4Nsao2nr/4VsueXNNDjRdmHtNuBOf1LH+iOuX1ne3oWEvhm60VTcJkJke6mGe3+cDlG6v7TgDDTos4Y6Rq51RBrF+pePDuTsuavERDVsTzJ6APlU8vDcuqIu5HQwsdHjj7M+bI1Ty5lL60oB5/C+3wJLDqh36W82Ll7vPWBwQYWYuIFp0cGJ1dxLQ1EZerpKMGZcIIIe4jI9cB1zYCDooJBpp8gMMcK0dEYKjAN+e9q+6PqvHVCgY26oij4Bra+AA8YzPmcLUDeK4QTKBU/4ZXQYpeefFWO0B2ruQq/Ta1a0kZy7wuO6abMP7sDJyXfCzBt6LjFy1qIXhkwuWebPSzIBgWVfDEgzqGZbVUiZFfL44yKveF63kxiEfWo0BnUpQkr3TE7nOLCd+/8YNCSN33309Myc2xwyOk4utc+rh7M59Oy8h/qQiI+I7saT8QvJX17jdC5wYur/wcGgYwaoZ/sO0INgoKkkeccMDWACvwFDb+6Nml+2S9zWCllxQBkPQ9UlECbPNUct90KmwAaeedxHefab9W9sxxHEY+3N3FDWcp7OK008u7DqvkV/0fM3xcTxS3sP4anIAsoxyuK2oZMYv44FXQa1d4mgmDGOZAQnHF3KPse81AMUHv4Yh606IWk6Np2l3Zasd65xHpIQMBYY+C/5fLcV28jZwsvuguOVaFvW0x3JD7bOriRuwCLYFzstvbr/fetoZ8mvNjdhku5t4dvDX6CZN/mr4dWZDjyI7HyCccDBj3HOmSA9m8Mr7kkyjhyJr6ZT+OcceMzXRypN4ySv7mSe9FMclqx8Dwr5Ym9wM1A398U7dOuVEcgY3YNJmgYWPxqOWkXQkfIH+byEQUJziCpU16YzVUSNkxef8vib/x4WeVIZCrXWavPFpiHR2mBoPwV4F/pBHO9Tfgg3UQPhhAV5yCN1SJpXdDqlHHKE9FN3cqc4fP/IdN/zwxEEInSAA9enCj5ksrJNYAgYSyh5ECz5rL5CG8bru2tEj6lbst57UYspETnjcP08Ibxyzt4m4GLwK77fadAQ/AvzgnVqaGpam2hRmaP2z4zenv4W6OQgfz6cayZY8lsxM4n70l8fq3mGFhTNDibA+2Q06ToKQdqVq3x27lxnKXYxEChoBNZjDqeMdDjLF4ntmZbdXEBk3bl8I2+x6mvhERrKWBXskbDaK3RS7yHaw+CcUx3MK53d4gHsQOXJFtHxTSqUYxvt7U2sdLmeTwbdoeK2qZntNHfbuMsgXxMXP9mFNSTN/kMlZbnRmgojt0I3JKNrY85g0hqQRlU0rkbiGATAeP7t2AXZ7wJEeU7kW32EZVglwGLEYCyz4Oscmm4fUVZ7GCdYC+Hl+6/G+iwdX7x6tyi6Fn2uMpb5MZQHz38lIHjfjRMp3i2IrfA/xdPWOz+EQnGUfThZT8B2IeQ3QRLM5cmk8AbvmxfgFHkTBi2PPFOLwN39Wpov7wdGnRNMkSyB+4C11amNcx2xaPZM5uufkC9QCzJld4i+rAv0BmQrc1UnO07Jxsnhr4vvhCLrePwrVAqQYOsI1noXMM5yWpWI9pqO58fpZO5tFunIwTW1jYG01rlmAPK/p1dJU9Fp+7quL55kzJyMG1HJQABCMCVm8E04JZfH19f+yMQdEDydae9YOxQ26w3EN1cDPDO1W4jtyZ358mUCl/6eAMAoymRYZKZKfajfy0BVQb1w8He93uMZ81mDwX6cKq4/j946BBa+FsEo4h63fZgypX1qDTnt7ebaU9PnZjWiQoqN66XI+r7WT7Z9N1KIKyf8IE6czWDcFOo4HhE1OtsQBCkmBYn1zsD7ErXSTo5A8kW6M7sxeL/C0CUX2mYBeA/giLeZKsqhcIWA8tzRJo0rnQxSCc1m9tnQv+eylBJGrpw/nWF5hJJWoY65dyARZQrwVgrFTJzym3t/AEpb6Q5BxPpZrjTad8anCFcaRyhHcEug4lpxcCTbH0g52MG+gttGZ9PNsw/SUrTRq4CH5vbyJCX5evdU4hIico8tw8IQnd9GNBOU/X4F00s/MBFwulBWdVCXerNSChMZ8OD2akQ/QH25VwqdLIsjPbNyFXS1Ao0IwLRikoMXd1wYERD7ARrLQ9cICgbRxEvRMmEWhF9p2i/UysDHHd0IsP19JPHcvKlwec4C9acI6MLARnLdT5D8w4z7n+ycEQ3c9IY4P8EHlzKlwkT1mvvow=
+```
+
+The SHA-256 of that value, from `mldsa65:` to the end, is
+`dbbd055a540fb566369b585a646c23667c8a1a5e9a53814a776355d5b88e9e27`.
+
+The Ed25519 key it replaces still signs each release too, for an evo.ai from
+before the change:
 
 ```
 EVOPACKS_PUBLIC_KEY=FVcZNsJneDI093x+9M04gyTrlTYh+2tYn0GQCpD/dGA=
 ```
 
-Releases from `v0.0.0.1.1` on carry `packs.json.sig` (that release was signed
+Releases from `v0.0.0.1.3` on carry `packs.json.mldsa65.sig` (added to that
+release after it was published, with `packs.json` unchanged). Releases from
+`v0.0.0.1.1` on carry `packs.json.sig` (that release was signed
 after it was published; its `packs.json` is byte-for-byte the one it shipped
 with). A signature by any other key is refused.
 
